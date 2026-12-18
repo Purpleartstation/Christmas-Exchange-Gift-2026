@@ -1,0 +1,8 @@
+{
+  "name": "Kris Kringle Wheel",
+  "description": "Festive Christmas Exchange Gift web app with wishlists, ₱200 gift budget, live Spin the Wheel draw, and private recipient reveals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

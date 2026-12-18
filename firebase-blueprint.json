@@ -1,0 +1,393 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Registered user profile with role and account status.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["participant", "admin"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicit administrator privilege record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "ExchangeEvent": {
+      "title": "ExchangeEvent",
+      "description": "Christmas Exchange Gift event configuration, schedule, and live spin state.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "giftBudget": {
+          "type": "number"
+        },
+        "registrationStatus": {
+          "type": "string",
+          "enum": ["open", "closed"]
+        },
+        "eventStatus": {
+          "type": "string",
+          "enum": [
+            "Registration Open",
+            "Registration Closed",
+            "Scheduled",
+            "Spin in Progress",
+            "Completed"
+          ]
+        },
+        "spinDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "spinTime": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "spinMode": {
+          "type": "string",
+          "enum": ["turn_queue", "self_service"]
+        },
+        "turnOrder": {
+          "type": "array"
+        },
+        "currentTurnIndex": {
+          "type": "number"
+        },
+        "participantCount": {
+          "type": "number"
+        },
+        "isPaused": {
+          "type": "boolean"
+        },
+        "drawLocked": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "eventId",
+        "eventName",
+        "giftBudget",
+        "registrationStatus",
+        "eventStatus",
+        "spinDate",
+        "spinTime",
+        "spinMode",
+        "turnOrder",
+        "currentTurnIndex",
+        "participantCount",
+        "isPaused",
+        "drawLocked",
+        "createdAt",
+        "updatedAt",
+        "createdBy"
+      ]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "Private participant enrollment record with wishlist and spin state.",
+      "type": "object",
+      "properties": {
+        "participantId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 196,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "anonymousName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "wishlist": {
+          "type": "array"
+        },
+        "wishlistImageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional reference photo URL for the participant's wishlist."
+        },
+        "registrationStatus": {
+          "type": "string",
+          "enum": ["approved", "deactivated"]
+        },
+        "spinStatus": {
+          "type": "string",
+          "enum": ["pending", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "participantId",
+        "eventId",
+        "userId",
+        "fullName",
+        "email",
+        "wishlist",
+        "registrationStatus",
+        "spinStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicRosterEntry": {
+      "title": "PublicRosterEntry",
+      "description": "Non-PII participant anonymous codename and spin status projection for the wheel.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "registrationStatus": {
+          "type": "string",
+          "enum": ["approved", "deactivated"]
+        },
+        "spinStatus": {
+          "type": "string",
+          "enum": ["pending", "completed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "eventId",
+        "ownerUid",
+        "displayName",
+        "registrationStatus",
+        "spinStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Sealed and revealed gift assignment pairing one giver to one recipient.",
+      "type": "object",
+      "properties": {
+        "assignmentId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 196,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "eventId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "giverId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "giverName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "recipientId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "recipientName": {
+          "type": "string",
+          "description": "Recipient's anonymous codename revealed to the giver after spinning.",
+          "maxLength": 80
+        },
+        "recipientWishlist": {
+          "type": "array"
+        },
+        "recipientWishlistImageUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional reference photo URL from the recipient's wishlist revealed after spin."
+        },
+        "sealedPayload": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 4096
+        },
+        "spinStatus": {
+          "type": "string",
+          "enum": ["pending", "completed"]
+        },
+        "spinCompletedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "assignmentId",
+        "eventId",
+        "giverId",
+        "giverName",
+        "sealedPayload",
+        "spinStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account metadata."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator role registry."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/ExchangeEvent" },
+      "description": "Christmas exchange event schedule and live spin status."
+    },
+    "/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Participant enrollments, wishlists, and emails isolated to owner and admin."
+    },
+    "/roster/{participantId}": {
+      "schema": { "$ref": "#/entities/PublicRosterEntry" },
+      "description": "Non-PII participant display names and spin status for wheel rendering."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/Assignment" },
+      "description": "Sealed pre-spin and revealed post-spin gift assignments strictly scoped to giver or admin."
+    }
+  }
+}

@@ -1,0 +1,472 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health check document for connection validation
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 196 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalImageUrl(val) {
+      return val == null || (
+        val is string
+        && val.size() <= 500
+        && (val.matches('^https://.*') || val.matches('^/api/uploads/wishlist/[a-zA-Z0-9._\\-]+$'))
+      );
+    }
+
+    function isOwnCompositeId(id) {
+      return isSignedIn()
+        && id.size() > request.auth.uid.size() + 1
+        && id[id.size() - request.auth.uid.size() - 1 : id.size()] == ('_' + request.auth.uid);
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'purpleartstation@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.role in ['participant', 'admin']
+        && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+          'eventId', 'eventName', 'giftBudget', 'registrationStatus', 'eventStatus',
+          'spinDate', 'spinTime', 'spinMode', 'turnOrder', 'currentTurnIndex',
+          'participantCount', 'isPaused', 'drawLocked', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'eventName', 'giftBudget', 'registrationStatus', 'eventStatus',
+          'spinDate', 'spinTime', 'spinMode', 'turnOrder', 'currentTurnIndex',
+          'participantCount', 'isPaused', 'drawLocked', 'createdAt', 'updatedAt', 'createdBy'
+        ])
+        && isValidId(data.eventId)
+        && data.eventName is string && data.eventName.size() >= 2 && data.eventName.size() <= 100
+        && data.giftBudget == 200
+        && data.registrationStatus in ['open', 'closed']
+        && data.eventStatus in ['Registration Open', 'Registration Closed', 'Scheduled', 'Spin in Progress', 'Completed']
+        && data.spinDate is string && data.spinDate.size() <= 20
+        && data.spinTime is string && data.spinTime.size() <= 20
+        && data.spinMode in ['turn_queue', 'self_service']
+        && data.turnOrder is list && data.turnOrder.size() <= 200
+        && (data.turnOrder.size() == 0 || data.turnOrder[0] is string)
+        && data.currentTurnIndex is int && data.currentTurnIndex >= 0 && data.currentTurnIndex <= 200
+        && data.participantCount is int && data.participantCount >= 0 && data.participantCount <= 200
+        && data.isPaused is bool
+        && data.drawLocked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidId(data.createdBy);
+    }
+
+    function isValidParticipant(data) {
+      return data.keys().hasAll([
+          'participantId', 'eventId', 'userId', 'fullName', 'email',
+          'wishlist', 'registrationStatus', 'spinStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'participantId', 'eventId', 'userId', 'fullName', 'anonymousName', 'email',
+          'wishlist', 'wishlistImageUrl', 'registrationStatus', 'spinStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.participantId)
+        && isValidId(data.eventId)
+        && isValidId(data.userId)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 80
+        && (!('anonymousName' in data) || (data.anonymousName is string && data.anonymousName.size() >= 2 && data.anonymousName.size() <= 40))
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.wishlist is list && data.wishlist.size() >= 1 && data.wishlist.size() <= 10
+        && data.wishlist[0] is string && data.wishlist[0].size() >= 1 && data.wishlist[0].size() <= 120
+        && (!('wishlistImageUrl' in data) || isValidOptionalImageUrl(data.wishlistImageUrl))
+        && data.registrationStatus in ['approved', 'deactivated']
+        && data.spinStatus in ['pending', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoster(data) {
+      return data.keys().hasAll([
+          'eventId', 'ownerUid', 'displayName', 'registrationStatus',
+          'spinStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'ownerUid', 'displayName', 'registrationStatus',
+          'spinStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidId(data.ownerUid)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.registrationStatus in ['approved', 'deactivated']
+        && data.spinStatus in ['pending', 'completed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssignment(data) {
+      return data.keys().hasAll([
+          'assignmentId', 'eventId', 'giverId', 'giverName',
+          'recipientId', 'recipientName', 'recipientWishlist',
+          'sealedPayload', 'spinStatus', 'spinCompletedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'assignmentId', 'eventId', 'giverId', 'giverName',
+          'recipientId', 'recipientName', 'recipientWishlist', 'recipientWishlistImageUrl',
+          'sealedPayload', 'spinStatus', 'spinCompletedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.assignmentId)
+        && isValidId(data.eventId)
+        && isValidId(data.giverId)
+        && data.giverName is string && data.giverName.size() >= 2 && data.giverName.size() <= 80
+        && (data.recipientId == null || (isValidId(data.recipientId) && data.recipientId != data.giverId))
+        && (data.recipientName == null || (data.recipientName is string && data.recipientName.size() >= 2 && data.recipientName.size() <= 80))
+        && (data.recipientWishlist == null || (data.recipientWishlist is list && data.recipientWishlist.size() >= 1 && data.recipientWishlist.size() <= 10 && data.recipientWishlist[0] is string))
+        && (!('recipientWishlistImageUrl' in data) || isValidOptionalImageUrl(data.recipientWishlistImageUrl))
+        && data.sealedPayload is string && data.sealedPayload.size() >= 16 && data.sealedPayload.size() <= 4096
+        && data.spinStatus in ['pending', 'completed']
+        && (data.spinCompletedAt == null || data.spinCompletedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // USERS (PII Isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && (incoming().role == 'participant' || (isBootstrappedAdmin() && incoming().role == 'admin'))
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'status', 'updatedAt']))
+          || (
+            request.auth.uid == userId
+            && incoming().role == existing().role
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // ADMINS
+    match /admins/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(userId)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // EVENTS
+    match /events/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(eventId)
+        && isValidEvent(incoming())
+        && incoming().eventId == eventId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            eventId == 'christmas-exchange-2026'
+            && incoming().eventName == 'Kris Kringle Exchange 2026'
+            && incoming().registrationStatus == 'open'
+            && incoming().eventStatus == 'Registration Open'
+            && incoming().spinDate == ''
+            && incoming().spinTime == ''
+            && incoming().spinMode == 'turn_queue'
+            && incoming().turnOrder.size() == 0
+            && incoming().currentTurnIndex == 0
+            && incoming().participantCount == 1
+            && incoming().isPaused == false
+            && incoming().drawLocked == false
+            && existsAfter(/databases/$(database)/documents/participants/$(eventId + '_' + request.auth.uid))
+          )
+        );
+      allow update: if isSignedIn()
+        && isValidId(eventId)
+        && isValidEvent(incoming())
+        && incoming().eventId == existing().eventId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && (existing().drawLocked == false || (incoming().drawLocked == true && incoming().turnOrder == existing().turnOrder))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'eventName', 'registrationStatus', 'eventStatus', 'spinDate', 'spinTime',
+              'spinMode', 'turnOrder', 'currentTurnIndex', 'participantCount',
+              'isPaused', 'drawLocked', 'updatedAt'
+            ])
+          )
+          || (
+            // Action: Participant self-registration increments participantCount atomically
+            existing().registrationStatus == 'open'
+            && existing().drawLocked == false
+            && incoming().diff(existing()).affectedKeys().hasOnly(['participantCount', 'updatedAt'])
+            && incoming().participantCount == existing().participantCount + 1
+            && existsAfter(/databases/$(database)/documents/participants/$(eventId + '_' + request.auth.uid))
+          )
+          || (
+            // Action: Current spinner advances turn index atomically
+            existing().eventStatus == 'Spin in Progress'
+            && existing().isPaused == false
+            && existing().turnOrder.size() > existing().currentTurnIndex
+            && existing().turnOrder[existing().currentTurnIndex] == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['currentTurnIndex', 'updatedAt'])
+            && incoming().currentTurnIndex == existing().currentTurnIndex + 1
+          )
+        );
+      allow delete: if false;
+    }
+
+    // PARTICIPANTS (PII Isolated: email & wishlist visible only to owner & admin)
+    match /participants/{participantId} {
+      allow get: if isSignedIn() && isValidId(participantId) && (isOwnCompositeId(participantId) || (resource != null && resource.data.userId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(participantId)
+        && isValidParticipant(incoming())
+        && 'anonymousName' in incoming()
+        && incoming().participantId == participantId
+        && participantId == (incoming().eventId + '_' + request.auth.uid)
+        && incoming().userId == request.auth.uid
+        && incoming().registrationStatus == 'approved'
+        && incoming().spinStatus == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/events/$(incoming().eventId))
+        && getAfter(/databases/$(database)/documents/events/$(incoming().eventId)).data.registrationStatus == 'open'
+        && getAfter(/databases/$(database)/documents/events/$(incoming().eventId)).data.drawLocked == false
+        && existsAfter(/databases/$(database)/documents/roster/$(participantId));
+      allow update: if isSignedIn()
+        && isValidId(participantId)
+        && isValidParticipant(incoming())
+        && incoming().participantId == existing().participantId
+        && incoming().eventId == existing().eventId
+        && incoming().userId == existing().userId
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && (
+              (
+                get(/databases/$(database)/documents/events/$(existing().eventId)).data.drawLocked == false
+                && incoming().diff(existing()).affectedKeys().hasOnly(['registrationStatus', 'fullName', 'anonymousName', 'wishlist', 'wishlistImageUrl', 'updatedAt'])
+              )
+              || (
+                get(/databases/$(database)/documents/events/$(existing().eventId)).data.eventStatus == 'Spin in Progress'
+                && existing().spinStatus == 'pending'
+                && incoming().spinStatus == 'completed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['spinStatus', 'updatedAt'])
+              )
+            )
+          )
+          || (
+            request.auth.uid == existing().userId
+            && (
+              (
+                get(/databases/$(database)/documents/events/$(existing().eventId)).data.drawLocked == false
+                && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'anonymousName', 'wishlist', 'wishlistImageUrl', 'updatedAt'])
+              )
+              || (
+                existing().spinStatus == 'pending'
+                && incoming().spinStatus == 'completed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['spinStatus', 'updatedAt'])
+                && get(/databases/$(database)/documents/events/$(existing().eventId)).data.eventStatus == 'Spin in Progress'
+                && get(/databases/$(database)/documents/events/$(existing().eventId)).data.isPaused == false
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin()
+        && isValidId(participantId)
+        && get(/databases/$(database)/documents/events/$(existing().eventId)).data.drawLocked == false;
+    }
+
+    // PUBLIC ROSTER (Non-PII display names & spin status for the wheel)
+    match /roster/{participantId} {
+      allow get: if isSignedIn() && isValidId(participantId);
+      allow list: if isSignedIn() && resource.data.registrationStatus == 'approved';
+      allow create: if isSignedIn()
+        && isValidId(participantId)
+        && isValidRoster(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && participantId == (incoming().eventId + '_' + request.auth.uid)
+        && incoming().registrationStatus == 'approved'
+        && incoming().spinStatus == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/participants/$(participantId));
+      allow update: if isSignedIn()
+        && isValidId(participantId)
+        && isValidRoster(incoming())
+        && incoming().eventId == existing().eventId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && (
+              (
+                get(/databases/$(database)/documents/events/$(existing().eventId)).data.drawLocked == false
+                && incoming().diff(existing()).affectedKeys().hasOnly(['registrationStatus', 'displayName', 'updatedAt'])
+              )
+              || (
+                get(/databases/$(database)/documents/events/$(existing().eventId)).data.eventStatus == 'Spin in Progress'
+                && existing().spinStatus == 'pending'
+                && incoming().spinStatus == 'completed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['spinStatus', 'updatedAt'])
+              )
+            )
+          )
+          || (
+            request.auth.uid == existing().ownerUid
+            && (
+              (
+                get(/databases/$(database)/documents/events/$(existing().eventId)).data.drawLocked == false
+                && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+              )
+              || (
+                existing().spinStatus == 'pending'
+                && incoming().spinStatus == 'completed'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['spinStatus', 'updatedAt'])
+                && get(/databases/$(database)/documents/events/$(existing().eventId)).data.eventStatus == 'Spin in Progress'
+              )
+            )
+          )
+        );
+      allow delete: if isAdmin()
+        && isValidId(participantId)
+        && get(/databases/$(database)/documents/events/$(existing().eventId)).data.drawLocked == false;
+    }
+
+    // ASSIGNMENTS (Strictly isolated to giver or admin; locked once spin completed)
+    match /assignments/{assignmentId} {
+      allow get: if isSignedIn() && isValidId(assignmentId) && (isOwnCompositeId(assignmentId) || (resource != null && existing().giverId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.giverId == request.auth.uid || isAdmin());
+      allow create: if isAdmin()
+        && isValidId(assignmentId)
+        && isValidAssignment(incoming())
+        && incoming().assignmentId == assignmentId
+        && assignmentId == (incoming().eventId + '_' + incoming().giverId)
+        && incoming().recipientId == null
+        && incoming().recipientName == null
+        && incoming().recipientWishlist == null
+        && (!('recipientWishlistImageUrl' in incoming()) || incoming().recipientWishlistImageUrl == null)
+        && incoming().spinStatus == 'pending'
+        && incoming().spinCompletedAt == null
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+      allow update: if isSignedIn()
+        && isValidId(assignmentId)
+        && isValidAssignment(incoming())
+        && incoming().assignmentId == existing().assignmentId
+        && incoming().eventId == existing().eventId
+        && incoming().giverId == existing().giverId
+        && incoming().giverName == existing().giverName
+        && incoming().sealedPayload == existing().sealedPayload
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && existing().spinStatus == 'pending'
+        && incoming().spinStatus == 'completed'
+        && incoming().recipientId is string
+        && incoming().recipientId != existing().giverId
+        && incoming().recipientName is string
+        && incoming().recipientWishlist is list
+        && incoming().spinCompletedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'recipientId', 'recipientName', 'recipientWishlist', 'recipientWishlistImageUrl',
+          'spinStatus', 'spinCompletedAt', 'updatedAt'
+        ])
+        && get(/databases/$(database)/documents/events/$(existing().eventId)).data.eventStatus == 'Spin in Progress'
+        && get(/databases/$(database)/documents/events/$(existing().eventId)).data.isPaused == false
+        && getAfter(/databases/$(database)/documents/participants/$(existing().eventId + '_' + existing().giverId)).data.spinStatus == 'completed'
+        && (
+          isAdmin()
+          || (
+            existing().giverId == request.auth.uid
+            && (
+              get(/databases/$(database)/documents/events/$(existing().eventId)).data.spinMode == 'self_service'
+              || (
+                get(/databases/$(database)/documents/events/$(existing().eventId)).data.turnOrder.size() > get(/databases/$(database)/documents/events/$(existing().eventId)).data.currentTurnIndex
+                && get(/databases/$(database)/documents/events/$(existing().eventId)).data.turnOrder[get(/databases/$(database)/documents/events/$(existing().eventId)).data.currentTurnIndex] == request.auth.uid
+              )
+            )
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}
